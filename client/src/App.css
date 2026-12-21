@@ -1,0 +1,218 @@
+
+.app {
+    height: 100vh;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    background: #0b1120;
+    color: #ffffff;
+}
+
+.dashboard-header {
+    height: 65px;
+    min-height: 65px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 25px;
+    background: #111c30;
+    border-bottom: 1px solid #24334b;
+}
+
+.logo {
+    font-size: 23px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    color: #38bdf8;
+}
+
+.dashboard-content {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 15px;
+    gap: 15px;
+}
+
+.stats-container {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 15px;
+}
+
+.stat-card {
+    background: #111c30;
+    border: 1px solid #24334b;
+    border-radius: 10px;
+    padding: 15px 20px;
+}
+
+.stat-label {
+    color: #94a3b8;
+    font-size: 13px;
+    margin-bottom: 8px;
+}
+
+.stat-value {
+    font-size: 25px;
+    font-weight: 700;
+    color: #38bdf8;
+}
+
+.live-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #4ade80;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.live-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #4ade80;
+    box-shadow: 0 0 8px #4ade80;
+}
+
+.map-container {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid #24334b;
+    border-radius: 10px;
+}
+
+@media (max-width: 650px) {
+    .stats-container {
+        grid-template-columns: 1fr;
+    }
+
+    .dashboard-header {
+        padding: 0 15px;
+    }
+
+    .logo {
+        font-size: 19px;
+    }
+}
+
+/* Flight Details Sidebar */
+
+
+.dashboard-main {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    gap: 15px;
+    overflow: hidden;
+}
+
+
+
+.map-container {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid #24334b;
+    border-radius: 10px;
+}
+
+
+.flight-sidebar {
+    width: 300px;
+    min-width: 300px;
+    background: #111c30;
+    border: 1px solid #24334b;
+    border-radius: 10px;
+    padding: 20px;
+    color: #ffffff;
+    overflow-y: auto;
+}
+
+.sidebar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+}
+
+.sidebar-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #94a3b8;
+    letter-spacing: 1px;
+}
+
+.sidebar-close {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    font-size: 22px;
+    cursor: pointer;
+}
+
+.flight-callsign {
+    font-size: 27px;
+    font-weight: 800;
+    color: #38bdf8;
+    margin-bottom: 8px;
+}
+
+.flight-country {
+    color: #94a3b8;
+    font-size: 13px;
+    margin-bottom: 20px;
+}
+
+.flight-status {
+    display: inline-block;
+    padding: 5px 10px;
+    background: #064e3b;
+    color: #4ade80;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    margin-bottom: 25px;
+}
+
+.flight-details-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px 12px;
+}
+
+.detail-label {
+    font-size: 11px;
+    color: #94a3b8;
+    margin-bottom: 6px;
+}
+
+.detail-value {
+    font-size: 17px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.sidebar-empty {
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+@media (max-width: 750px) {
+    .dashboard-main {
+        flex-direction: column;
+    }
+
+    .flight-sidebar {
+        width: 100%;
+        min-width: 0;
+        max-height: 220px;
+    }
+}
