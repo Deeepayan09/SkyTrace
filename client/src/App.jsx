@@ -65,6 +65,9 @@ function App() {
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedAircraft, setSelectedAircraft] = useState(null);
 
+    // Aircraft filter
+    const [aircraftFilter, setAircraftFilter] = useState('all');
+
     // Unified flight route data
     const [flightData, setFlightData] = useState(null);
     const [historyLoading, setHistoryLoading] = useState(false);
@@ -171,11 +174,21 @@ function App() {
         plane => plane.onGround === true
     ).length;
 
-    // Search aircraft
-    const filteredAircraft = aircraft.filter(plane =>
-        plane.callsign?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    // Apply aircraft status filter and callsign search together
+    const filteredAircraft = aircraft.filter(plane => {
+        const matchesSearch = plane.callsign
+            ?.toLowerCase()
+            .includes(searchTerm.toLowerCase());
 
+        const matchesFilter =
+            aircraftFilter === 'all' ||
+            (aircraftFilter === 'airborne' && plane.onGround === false) ||
+            (aircraftFilter === 'ground' && plane.onGround === true);
+
+        return matchesSearch && matchesFilter;
+    });
+
+    // Search aircraft
     const handleSearch = event => {
         setSearchTerm(event.target.value);
         setSelectedAircraft(null);
@@ -187,10 +200,15 @@ function App() {
         setSearchTerm(plane.callsign);
     };
 
+    // Change aircraft filter
+    const handleFilterChange = filter => {
+        setAircraftFilter(filter);
+    };
+
     // Unified API response
     const route = flightData?.route;
 
-    // IMPORTANT: Aircraft is outside route in the backend response
+    // Aircraft is outside route in the backend response
     const aircraftInfo = flightData?.aircraft;
 
     const latestFlight = flightData?.history?.latestFlight;
@@ -222,11 +240,6 @@ function App() {
         })
         : 'N/A';
 
-    // Check whether route information exists
-    const hasRouteInfo =
-        departureAirport.name !== 'Not available' ||
-        arrivalAirport.name !== 'Not available';
-
     // Prepare route coordinates for Leaflet
     const flightRoute =
         departureAirport.latitude != null &&
@@ -246,6 +259,22 @@ function App() {
                 arrivalName: arrivalAirport.name
             }
             : null;
+
+    // Filter button styling
+    const getFilterStyle = filter => ({
+        padding: '9px 16px',
+        borderRadius: '6px',
+        border: aircraftFilter === filter
+            ? '1px solid #00bfff'
+            : '1px solid #334155',
+        background: aircraftFilter === filter
+            ? 'rgba(0, 191, 255, 0.15)'
+            : '#111c30',
+        color: aircraftFilter === filter ? '#00bfff' : '#cbd5e1',
+        cursor: 'pointer',
+        fontWeight: aircraftFilter === filter ? '600' : '400',
+        transition: 'all 0.2s ease'
+    });
 
     return (
         <div className="app">
@@ -313,12 +342,66 @@ function App() {
                     )}
                 </div>
 
+                {/* Aircraft Filters */}
+                <section
+                    className="aircraft-filters"
+                    style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '10px',
+                        marginBottom: '18px'
+                    }}
+                >
+                    <span
+                        style={{
+                            color: '#94a3b8',
+                            fontSize: '13px',
+                            fontWeight: '600',
+                            marginRight: '5px'
+                        }}
+                    >
+                        FILTER AIRCRAFT:
+                    </span>
+
+                    <button
+                        style={getFilterStyle('all')}
+                        onClick={() => handleFilterChange('all')}
+                    >
+                        All ({aircraft.length})
+                    </button>
+
+                    <button
+                        style={getFilterStyle('airborne')}
+                        onClick={() => handleFilterChange('airborne')}
+                    >
+                        Airborne ({airborne})
+                    </button>
+
+                    <button
+                        style={getFilterStyle('ground')}
+                        onClick={() => handleFilterChange('ground')}
+                    >
+                        On Ground ({onGround})
+                    </button>
+
+                    <span
+                        style={{
+                            color: '#64748b',
+                            fontSize: '12px',
+                            marginLeft: 'auto'
+                        }}
+                    >
+                        Showing {filteredAircraft.length} aircraft
+                    </span>
+                </section>
+
                 {/* Map and Sidebar */}
                 <div className="dashboard-main">
 
                     <div className="map-container">
                         <FlightMap
-                            aircraft={aircraft}
+                            aircraft={filteredAircraft}
                             selectedAircraft={selectedAircraft}
                             onSelectAircraft={handleSelectAircraft}
                             flightRoute={flightRoute}
