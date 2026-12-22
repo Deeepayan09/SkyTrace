@@ -16,7 +16,7 @@ function MapController({ selectedAircraft, flightRoute }) {
     const map = useMap();
 
     useEffect(() => {
-        if (flightRoute) {
+        if (flightRoute?.departure && flightRoute?.arrival) {
             const bounds = L.latLngBounds([
                 flightRoute.departure,
                 flightRoute.arrival
@@ -29,7 +29,10 @@ function MapController({ selectedAircraft, flightRoute }) {
             });
         } else if (selectedAircraft) {
             map.flyTo(
-                [selectedAircraft.latitude, selectedAircraft.longitude],
+                [
+                    selectedAircraft.latitude,
+                    selectedAircraft.longitude
+                ],
                 8,
                 { duration: 1.5 }
             );
@@ -45,13 +48,19 @@ function createAircraftIcon(heading, isSelected) {
         className: 'aircraft-marker',
         html: `
             <div style="
+                width: 40px;
+                height: 40px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
                 transform: rotate(${heading || 0}deg);
                 color: ${isSelected ? '#facc15' : '#38bdf8'};
                 font-size: ${isSelected ? '34px' : '25px'};
                 text-shadow: ${isSelected
                     ? '0 0 8px #facc15, 0 0 16px #facc15'
                     : '0 0 6px #0284c7'};
-                text-align: center;
+                cursor: pointer;
+                transition: color 0.2s ease;
             ">
                 ✈
             </div>
@@ -73,6 +82,7 @@ function createAirportIcon(color) {
                 border: 3px solid white;
                 border-radius: 50%;
                 box-shadow: 0 0 10px ${color};
+                cursor: pointer;
             "></div>
         `,
         iconSize: [20, 20],
@@ -93,10 +103,11 @@ function FlightMap({
         <MapContainer
             center={[20.5937, 78.9629]}
             zoom={5}
+            scrollWheelZoom={true}
             style={{
-                height: '600px',
+                height: '100%',
                 width: '100%',
-                minHeight: '600px'
+                minHeight: '300px'
             }}
         >
             <MapController
@@ -105,12 +116,12 @@ function FlightMap({
             />
 
             <TileLayer
-                attribution='&copy; OpenStreetMap contributors'
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
 
             {/* Flight route line */}
-            {flightRoute && (
+            {flightRoute?.departure && flightRoute?.arrival && (
                 <>
                     <Polyline
                         positions={[
@@ -120,7 +131,7 @@ function FlightMap({
                         pathOptions={{
                             color: '#38bdf8',
                             weight: 4,
-                            opacity: 0.85,
+                            opacity: 0.9,
                             dashArray: '10, 10'
                         }}
                     />
@@ -155,7 +166,10 @@ function FlightMap({
             {aircraft.map(plane => (
                 <Marker
                     key={plane.icao24}
-                    position={[plane.latitude, plane.longitude]}
+                    position={[
+                        plane.latitude,
+                        plane.longitude
+                    ]}
                     icon={createAircraftIcon(
                         plane.heading,
                         selectedAircraft?.icao24 === plane.icao24
@@ -165,15 +179,17 @@ function FlightMap({
                     }}
                 >
                     <Popup>
-                        <strong>{plane.callsign}</strong>
+                        <strong>
+                            {plane.callsign || 'Unknown Flight'}
+                        </strong>
                         <br />
-                        Country: {plane.country}
+                        Country: {plane.country || 'Unknown'}
                         <br />
-                        Altitude: {plane.altitude?.toFixed(0)} m
+                        Altitude: {plane.altitude?.toFixed(0) ?? 'N/A'} m
                         <br />
-                        Speed: {plane.velocity?.toFixed(1)} m/s
+                        Speed: {plane.velocity?.toFixed(1) ?? 'N/A'} m/s
                         <br />
-                        Heading: {plane.heading?.toFixed(1)}°
+                        Heading: {plane.heading?.toFixed(1) ?? 'N/A'}°
                     </Popup>
                 </Marker>
             ))}
