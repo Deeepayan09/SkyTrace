@@ -681,3 +681,134 @@ button {
         scroll-behavior: auto !important;
     }
 }
+
+/* Flightradar-style aircraft markers */
+
+.aircraft-marker {
+    background: transparent !important;
+    border: none !important;
+}
+
+.aircraft-icon-inner {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 40px;
+    height: 40px;
+    font-family: Arial, sans-serif;
+    cursor: pointer;
+    transition: font-size 0.2s ease;
+}
+
+.aircraft-marker:hover {
+    z-index: 1000 !important;
+}
+
+/* Aircraft callsign labels */
+
+.flight-label {
+    background: rgba(12, 20, 32, 0.88) !important;
+    border: 1px solid rgba(255, 223, 0, 0.45) !important;
+    border-radius: 3px !important;
+    box-shadow: none !important;
+    color: #ffdf00 !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.4px;
+    padding: 3px 5px !important;
+}
+
+.flight-label::before {
+    border-right-color: rgba(255, 223, 0, 0.45) !important;
+}
+
+.selected-flight-label {
+    background: #ffdf00 !important;
+    color: #111827 !important;
+    border-color: #ffdf00 !important;
+    font-weight: 800 !important;
+}
+
+.selected-flight-label::before {
+    border-right-color: #ffdf00 !important;
+}
+
+/* Airport markers */
+
+.airport-marker {
+    background: transparent !important;
+    border: none !important;
+}
+
+/* =========================================
+   SKYTRACE RADAR MAP
+========================================= */
+
+/* Darken the OpenStreetMap tiles */
+.skytrace-map .leaflet-tile-pane {
+    filter:
+        invert(100%)
+        hue-rotate(180deg)
+        brightness(85%)
+        contrast(90%)
+        saturate(70%);
+}
+
+/* Aircraft marker */
+.aircraft-marker {
+    background: transparent !important;
+    border: none !important;
+}
+
+.skytrace-plane-wrapper {
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.skytrace-plane {
+    display: inline-block;
+    color: #facc15;
+    font-size: 23px;
+    line-height: 1;
+    text-shadow:
+        0 0 4px rgba(250, 204, 21, 0.9),
+        0 0 10px rgba(250, 204, 21, 0.5);
+    transition:
+        color 0.2s ease,
+        text-shadow 0.2s ease;
+}
+
+.skytrace-plane.selected {
+    color: #ffffff;
+    font-size: 29px;
+    text-shadow:
+        0 0 6px #facc15,
+        0 0 15px #facc15,
+        0 0 25px #facc15;
+}
+
+/* Callsign labels */
+.skytrace-flight-label {
+    background: rgba(15, 23, 42, 0.92) !important;
+    border: 1px solid #a88916 !important;
+    border-radius: 3px !important;
+    color: #facc15 !important;
+    padding: 2px 5px !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    box-shadow: 0 0 5px rgba(250, 204, 21, 0.2);
+}
+
+.skytrace-flight-label::before {
+    display: none !important;
+}
+
+/* Selected flight label */
+.leaflet-marker-icon:has(.skytrace-plane.selected)
+    + .leaflet-tooltip {
+    border-color: #facc15 !important;
+    color: #ffffff !important;
+}
