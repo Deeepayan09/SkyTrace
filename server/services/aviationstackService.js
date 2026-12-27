@@ -11,6 +11,11 @@ async function getFlightRoute(callsign) {
             return null;
         }
 
+        if (!process.env.APILAYER_ACCESS_KEY) {
+            console.warn('Aviationstack API key is missing');
+            return null;
+        }
+
         const response = await axios.get(
             'https://api.aviationstack.com/v1/flights',
             {
@@ -25,9 +30,6 @@ async function getFlightRoute(callsign) {
         const flights = response.data.data || [];
 
         if (flights.length === 0) {
-            console.log(
-                `No Aviationstack route found for ${normalizedCallsign}`
-            );
             return null;
         }
 
@@ -37,9 +39,6 @@ async function getFlightRoute(callsign) {
         );
 
         if (!flight) {
-            console.log(
-                `No exact Aviationstack match for ${normalizedCallsign}`
-            );
             return null;
         }
 
@@ -54,28 +53,29 @@ async function getFlightRoute(callsign) {
             airline: flight.airline?.name || 'Unknown',
 
             aircraft: {
-                registration:
-                    flight.aircraft?.registration || null,
-
-                iata:
-                    flight.aircraft?.iata || null,
-
-                icao:
-                    flight.aircraft?.icao || null
+                registration: flight.aircraft?.registration || null,
+                iata: flight.aircraft?.iata || null,
+                icao: flight.aircraft?.icao || null
             },
 
             departure: {
                 airport: flight.departure?.airport || 'Unknown',
                 iata: flight.departure?.iata || null,
                 icao: flight.departure?.icao || null,
-                timezone: flight.departure?.timezone || null
+                timezone: flight.departure?.timezone || null,
+                scheduled: flight.departure?.scheduled || null,
+                estimated: flight.departure?.estimated || null,
+                actual: flight.departure?.actual || null
             },
 
             arrival: {
                 airport: flight.arrival?.airport || 'Unknown',
                 iata: flight.arrival?.iata || null,
                 icao: flight.arrival?.icao || null,
-                timezone: flight.arrival?.timezone || null
+                timezone: flight.arrival?.timezone || null,
+                scheduled: flight.arrival?.scheduled || null,
+                estimated: flight.arrival?.estimated || null,
+                actual: flight.arrival?.actual || null
             },
 
             status: flight.flight_status || 'Unknown',
@@ -88,7 +88,7 @@ async function getFlightRoute(callsign) {
             error.response?.data || error.message
         );
 
-        throw error;
+        return null;
     }
 }
 

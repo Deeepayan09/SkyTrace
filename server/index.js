@@ -9,7 +9,8 @@ require('dotenv').config();
 const {
     getAccessToken,
     getAircraftStates,
-    getAircraftFlights
+    getAircraftFlights,
+    getAircraftTrack
 } = require('./services/openSkyService');
 
 const {
@@ -19,6 +20,7 @@ const {
 const app = express();
 const server = http.createServer(app);
 
+// Socket.IO configuration
 const io = new Server(server, {
     cors: {
         origin: 'http://localhost:5173',
@@ -29,7 +31,10 @@ const io = new Server(server, {
 app.use(cors());
 app.use(express.json());
 
-// Health check
+// ==========================================
+// HEALTH CHECK
+// ==========================================
+
 app.get('/', (req, res) => {
     res.json({
         message: 'Welcome to SkyTrace API',
@@ -37,7 +42,10 @@ app.get('/', (req, res) => {
     });
 });
 
-// OpenSky authentication test
+// ==========================================
+// OPENSKY AUTHENTICATION TEST
+// ==========================================
+
 app.get('/api/opensky/auth-test', async (req, res) => {
     try {
         await getAccessToken();
@@ -55,7 +63,10 @@ app.get('/api/opensky/auth-test', async (req, res) => {
     }
 });
 
-// Aircraft data test endpoint
+// ==========================================
+// LIVE AIRCRAFT STATES
+// ==========================================
+
 app.get('/api/opensky/states', async (req, res) => {
     try {
         const aircraft = await getAircraftStates();
@@ -79,7 +90,10 @@ app.get('/api/opensky/states', async (req, res) => {
     }
 });
 
-// Aircraft flight history endpoint (OpenSky)
+// ==========================================
+// AIRCRAFT FLIGHT HISTORY
+// ==========================================
+
 app.get('/api/opensky/flights/:icao24', async (req, res) => {
     try {
         const { icao24 } = req.params;
@@ -113,7 +127,52 @@ app.get('/api/opensky/flights/:icao24', async (req, res) => {
     }
 });
 
-// Existing Aviationstack route endpoint
+// ==========================================
+// NEW: ACTUAL AIRCRAFT TRACK / WAYPOINTS
+// ==========================================
+
+app.get('/api/opensky/track/:icao24', async (req, res) => {
+    try {
+        const { icao24 } = req.params;
+
+        if (!/^[a-fA-F0-9]{6}$/.test(icao24)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid ICAO24 aircraft identifier'
+            });
+        }
+
+        const track = await getAircraftTrack(icao24);
+
+        if (!track) {
+            return res.status(404).json({
+                success: false,
+                message: 'No aircraft track available'
+            });
+        }
+
+        res.json({
+            success: true,
+            track
+        });
+
+    } catch (error) {
+        console.error(
+            'Aircraft track fetch failed:',
+            error.response?.data || error.message
+        );
+
+        res.status(500).json({
+            success: false,
+            message: 'Failed to fetch aircraft track'
+        });
+    }
+});
+
+// ==========================================
+// AVIATIONSTACK FLIGHT ROUTE
+// ==========================================
+
 app.get('/api/flights/:callsign', async (req, res) => {
     try {
         const callsign = req.params.callsign;
@@ -152,7 +211,10 @@ app.get('/api/flights/:callsign', async (req, res) => {
     }
 });
 
-// Helper: Check whether airport information is available
+// ==========================================
+// HELPER: AIRPORT INFORMATION CHECK
+// ==========================================
+
 function hasAirportInformation(airport) {
     if (!airport) return false;
 
@@ -163,7 +225,11 @@ function hasAirportInformation(airport) {
     );
 }
 
-// Unified route lookup: Aviationstack + OpenSky
+// ==========================================
+// UNIFIED FLIGHT ROUTE
+// AVIATIONSTACK + OPENSKY
+// ==========================================
+
 app.get('/api/flight-route/:icao24', async (req, res) => {
     try {
         const { icao24 } = req.params;
@@ -176,7 +242,6 @@ app.get('/api/flight-route/:icao24', async (req, res) => {
             });
         }
 
-        // Fetch both data sources independently
         const [historyResult, aviationResult] = await Promise.allSettled([
             getAircraftFlights(icao24),
             callsign ? getFlightRoute(callsign) : Promise.resolve(null)
@@ -206,7 +271,7 @@ app.get('/api/flight-route/:icao24', async (req, res) => {
             );
         }
 
-        // Find the latest historical record containing airport information
+        // Find latest historical record containing airport information
         const latestFlight = history
             .filter(flight =>
                 flight.estDepartureAirport ||
@@ -214,7 +279,7 @@ app.get('/api/flight-route/:icao24', async (req, res) => {
             )
             .sort((a, b) => b.lastSeen - a.lastSeen)[0];
 
-        // Convert OpenSky airport codes into a common structure
+        // OpenSky departure information
         const openSkyDeparture = latestFlight?.estDepartureAirport
             ? {
                 airport: latestFlight.estDepartureAirport,
@@ -223,6 +288,7 @@ app.get('/api/flight-route/:icao24', async (req, res) => {
             }
             : null;
 
+        // OpenSky arrival information
         const openSkyArrival = latestFlight?.estArrivalAirport
             ? {
                 airport: latestFlight.estArrivalAirport,
@@ -231,8 +297,7 @@ app.get('/api/flight-route/:icao24', async (req, res) => {
             }
             : null;
 
-        // Prefer Aviationstack when it has airport information.
-        // Otherwise, fall back to OpenSky historical information.
+        // Prefer Aviationstack information
         const aviationDeparture = aviationRoute?.departure;
         const aviationArrival = aviationRoute?.arrival;
 
@@ -284,12 +349,17 @@ app.get('/api/flight-route/:icao24', async (req, res) => {
                 },
 
                 airline: aviationRoute?.airline || 'Unknown',
-                flightNumber: aviationRoute?.flightNumber || callsign || 'Unknown',
+
+                flightNumber:
+                    aviationRoute?.flightNumber ||
+                    callsign ||
+                    'Unknown',
+
                 status: aviationRoute?.status || 'Unknown',
+
                 source
             },
 
-            // NEW: Aircraft information from Aviationstack
             aircraft: aviationRoute?.aircraft || {
                 registration: null,
                 iata: null,
@@ -315,11 +385,17 @@ app.get('/api/flight-route/:icao24', async (req, res) => {
     }
 });
 
-// Store latest aircraft data
+// ==========================================
+// STORE LATEST AIRCRAFT DATA
+// ==========================================
+
 let latestAircraft = [];
 let isFetching = false;
 
-// Fetch and broadcast aircraft positions
+// ==========================================
+// FETCH AND BROADCAST AIRCRAFT POSITIONS
+// ==========================================
+
 async function updateAircraftData() {
     if (isFetching) return;
 
@@ -332,17 +408,25 @@ async function updateAircraftData() {
 
         io.emit('aircraftData', latestAircraft);
 
-        console.log(`Updated ${aircraft.length} aircraft positions`);
+        console.log(
+            `Updated ${aircraft.length} aircraft positions`
+        );
 
     } catch (error) {
-        console.error('Aircraft update failed:', error.message);
+        console.error(
+            'Aircraft update failed:',
+            error.response?.data || error.message
+        );
 
     } finally {
         isFetching = false;
     }
 }
 
-// Socket.IO connection
+// ==========================================
+// SOCKET.IO CONNECTION
+// ==========================================
+
 io.on('connection', (socket) => {
     console.log('Frontend connected:', socket.id);
 
@@ -357,10 +441,17 @@ io.on('connection', (socket) => {
     });
 });
 
-// Initial fetch and automatic updates every 30 seconds
+// ==========================================
+// INITIAL FETCH + AUTOMATIC UPDATES
+// ==========================================
+
 updateAircraftData();
 
 setInterval(updateAircraftData, 30000);
+
+// ==========================================
+// START SERVER
+// ==========================================
 
 const PORT = process.env.PORT || 5000;
 

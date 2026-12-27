@@ -23,7 +23,6 @@ function getAirportDetails(airportInfo) {
     const icaoCode = airportInfo.icao?.trim().toUpperCase();
     const iataCode = airportInfo.iata?.trim().toUpperCase();
 
-    // Search using ICAO first, then IATA
     const airport =
         (icaoCode && airports[icaoCode]) ||
         (iataCode && airports[iataCode]);
@@ -36,7 +35,6 @@ function getAirportDetails(airportInfo) {
                 airportInfo.airport !== 'Not available'
                     ? airportInfo.airport
                     : 'Airport information unavailable',
-
             city: 'Unknown',
             code: iataCode || icaoCode || 'N/A',
             country: 'Unknown',
@@ -48,7 +46,13 @@ function getAirportDetails(airportInfo) {
     return {
         name: airport.name || airportInfo.airport || 'Unknown',
         city: airport.city || 'Unknown',
-        code: airport.iata || airport.iata_code || iataCode || airport.icao || icaoCode || 'N/A',
+        code:
+            airport.iata ||
+            airport.iata_code ||
+            iataCode ||
+            airport.icao ||
+            icaoCode ||
+            'N/A',
         country: airport.country || 'Unknown',
         latitude: Number.isFinite(Number(airport.latitude))
             ? Number(airport.latitude)
@@ -57,6 +61,60 @@ function getAirportDetails(airportInfo) {
             ? Number(airport.longitude)
             : null
     };
+}
+
+// Format flight timestamps in Indian Standard Time
+function formatFlightTime(timestamp) {
+    if (!timestamp) {
+        return 'Not available';
+    }
+
+    const date = new Date(timestamp);
+
+    if (Number.isNaN(date.getTime())) {
+        return 'Not available';
+    }
+
+    return (
+        date.toLocaleString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true,
+            timeZone: 'Asia/Kolkata'
+        }) + ' IST'
+    );
+}
+
+// Calculate remaining time until estimated arrival
+function getTimeRemaining(timestamp, currentTime) {
+    if (!timestamp) {
+        return 'ETA unavailable';
+    }
+
+    const arrivalTime = new Date(timestamp).getTime();
+
+    if (!Number.isFinite(arrivalTime)) {
+        return 'ETA unavailable';
+    }
+
+    const difference = arrivalTime - currentTime;
+
+    if (difference <= 0) {
+        return 'Arrival time passed';
+    }
+
+    const totalMinutes = Math.floor(difference / 60000);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+
+    if (hours > 0) {
+        return `${hours}h ${minutes}m remaining`;
+    }
+
+    return `${minutes} minutes remaining`;
 }
 
 function App() {
@@ -72,6 +130,21 @@ function App() {
     const [flightData, setFlightData] = useState(null);
     const [historyLoading, setHistoryLoading] = useState(false);
     const [historyError, setHistoryError] = useState('');
+
+    // Historical aircraft track from OpenSky
+    const [historicalTrack, setHistoricalTrack] = useState([]);
+
+    // Live clock for ETA countdown
+    const [currentTime, setCurrentTime] = useState(Date.now());
+
+    // Update clock every second
+    useEffect(() => {
+        const timer = setInterval(() => {
+            setCurrentTime(Date.now());
+        }, 1000);
+
+        return () => clearInterval(timer);
+    }, []);
 
     // Backend health check
     useEffect(() => {
@@ -144,7 +217,6 @@ function App() {
                 }
 
                 console.log('SkyTrace flight data:', data);
-
                 setFlightData(data);
 
             } catch (error) {
@@ -165,6 +237,63 @@ function App() {
 
     }, [selectedAircraft?.icao24, selectedAircraft?.callsign]);
 
+    // Fetch historical aircraft track from OpenSky
+    useEffect(() => {
+        if (!selectedAircraft?.icao24) {
+            setHistoricalTrack([]);
+            return;
+        }
+
+        const controller = new AbortController();
+
+        async function fetchHistoricalTrack() {
+            setHistoricalTrack([]);
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/opensky/track/${selectedAircraft.icao24}`,
+                    {
+                        signal: controller.signal
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok || !data.success) {
+                    throw new Error(
+                        data.message || 'Unable to fetch historical track'
+                    );
+                }
+
+                const path = Array.isArray(data.track?.path)
+                    ? data.track.path
+                    : [];
+
+                console.log(
+                    'SkyTrace historical track:',
+                    data.track
+                );
+
+                setHistoricalTrack(path);
+
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    console.error(
+                        'Historical track error:',
+                        error
+                    );
+
+                    setHistoricalTrack([]);
+                }
+            }
+        }
+
+        fetchHistoricalTrack();
+
+        return () => controller.abort();
+
+    }, [selectedAircraft?.icao24]);
+
     // Aircraft statistics
     const airborne = aircraft.filter(
         plane => plane.onGround === false
@@ -176,9 +305,10 @@ function App() {
 
     // Apply aircraft status filter and callsign search together
     const filteredAircraft = aircraft.filter(plane => {
-        const matchesSearch = plane.callsign
-            ?.toLowerCase()
-            .includes(searchTerm.toLowerCase());
+        const callsign = (plane.callsign || '').trim().toLowerCase();
+
+        const matchesSearch =
+            callsign.includes(searchTerm.toLowerCase());
 
         const matchesFilter =
             aircraftFilter === 'all' ||
@@ -188,16 +318,43 @@ function App() {
         return matchesSearch && matchesFilter;
     });
 
+    // Reset map, selection, search and flight details
+    const handleResetView = () => {
+        setSelectedAircraft(null);
+        setSearchTerm('');
+        setAircraftFilter('all');
+        setFlightData(null);
+        setHistoricalTrack([]);
+        setHistoryError('');
+        setHistoryLoading(false);
+    };
+
     // Search aircraft
     const handleSearch = event => {
         setSearchTerm(event.target.value);
-        setSelectedAircraft(null);
+
+        if (selectedAircraft) {
+            setSelectedAircraft(null);
+            setFlightData(null);
+            setHistoricalTrack([]);
+            setHistoryError('');
+        }
     };
 
-    // Select aircraft
+    // Select or deselect aircraft
     const handleSelectAircraft = plane => {
+        if (selectedAircraft?.icao24 === plane.icao24) {
+            handleResetView();
+            return;
+        }
+
         setSelectedAircraft(plane);
-        setSearchTerm(plane.callsign);
+        setSearchTerm('');
+
+        setFlightData(null);
+        setHistoricalTrack([]);
+        setHistoryError('');
+        setHistoryLoading(false);
     };
 
     // Change aircraft filter
@@ -208,7 +365,7 @@ function App() {
     // Unified API response
     const route = flightData?.route;
 
-    // Aircraft is outside route in the backend response
+    // Aircraft information
     const aircraftInfo = flightData?.aircraft;
 
     const latestFlight = flightData?.history?.latestFlight;
@@ -227,7 +384,7 @@ function App() {
         aircraftInfo?.registration ||
         'Not available';
 
-    // Flight date and time in IST
+    // Flight date and time in IST from OpenSky history
     const flightDate = latestFlight?.firstSeen
         ? new Date(latestFlight.firstSeen * 1000)
         : null;
@@ -239,6 +396,27 @@ function App() {
             timeZone: 'Asia/Kolkata'
         })
         : 'N/A';
+
+    // Aviationstack flight timestamps
+    const departureScheduled = route?.departure?.scheduled;
+    const departureActual = route?.departure?.actual;
+
+    const arrivalScheduled = route?.arrival?.scheduled;
+    const arrivalEstimated = route?.arrival?.estimated;
+
+    // Validate ETA before displaying countdown
+    const arrivalEstimateDate = arrivalEstimated
+        ? new Date(arrivalEstimated).getTime()
+        : NaN;
+
+    const hasValidETA =
+        selectedAircraft?.onGround === false &&
+        Number.isFinite(arrivalEstimateDate) &&
+        arrivalEstimateDate > currentTime;
+
+    const etaCountdown = hasValidETA
+        ? getTimeRemaining(arrivalEstimated, currentTime)
+        : 'ETA unavailable';
 
     // Prepare route coordinates for Leaflet
     const flightRoute =
@@ -329,7 +507,9 @@ function App() {
                                         className="search-result"
                                         onClick={() => handleSelectAircraft(plane)}
                                     >
-                                        <strong>{plane.callsign}</strong>
+                                        <strong>
+                                            {plane.callsign?.trim() || 'UNKNOWN'}
+                                        </strong>
                                         <span>{plane.country}</span>
                                     </div>
                                 ))
@@ -405,6 +585,7 @@ function App() {
                             selectedAircraft={selectedAircraft}
                             onSelectAircraft={handleSelectAircraft}
                             flightRoute={flightRoute}
+                            historicalTrack={historicalTrack}
                         />
                     </div>
 
@@ -418,7 +599,8 @@ function App() {
 
                             <button
                                 className="sidebar-close"
-                                onClick={() => setSelectedAircraft(null)}
+                                onClick={handleResetView}
+                                title="Return to radar view"
                             >
                                 ×
                             </button>
@@ -428,7 +610,7 @@ function App() {
                             <>
 
                                 <div className="flight-callsign">
-                                    {selectedAircraft.callsign}
+                                    {selectedAircraft.callsign?.trim() || 'UNKNOWN'}
                                 </div>
 
                                 <div className="flight-country">
@@ -521,17 +703,13 @@ function App() {
                                                     AIRCRAFT TYPE
                                                 </span>
 
-                                                <strong>
-                                                    {aircraftType}
-                                                </strong>
+                                                <strong>{aircraftType}</strong>
 
                                                 <span className="route-label">
                                                     REGISTRATION
                                                 </span>
 
-                                                <strong>
-                                                    {aircraftRegistration}
-                                                </strong>
+                                                <strong>{aircraftRegistration}</strong>
                                             </div>
 
                                             {/* Departure Airport */}
@@ -587,18 +765,84 @@ function App() {
                                                 </strong>
                                             </div>
 
+                                            {/* Flight Timings */}
+                                            <div className="route-point flight-timing-section">
+
+                                                <div className="sidebar-title">
+                                                    FLIGHT TIMINGS
+                                                </div>
+
+                                                <span className="route-label">
+                                                    SCHEDULED DEPARTURE
+                                                </span>
+
+                                                <strong>
+                                                    {formatFlightTime(departureScheduled)}
+                                                </strong>
+
+                                                <span className="route-label">
+                                                    ACTUAL DEPARTURE
+                                                </span>
+
+                                                <strong>
+                                                    {formatFlightTime(departureActual)}
+                                                </strong>
+
+                                                <span className="route-label">
+                                                    SCHEDULED ARRIVAL
+                                                </span>
+
+                                                <strong>
+                                                    {formatFlightTime(arrivalScheduled)}
+                                                </strong>
+
+                                                <span className="route-label">
+                                                    ESTIMATED ARRIVAL
+                                                </span>
+
+                                                <strong>
+                                                    {formatFlightTime(arrivalEstimated)}
+                                                </strong>
+
+                                                <div className="eta-container">
+                                                    <span className="route-label">
+                                                        TIME UNTIL ARRIVAL
+                                                    </span>
+
+                                                    <strong className="eta-value">
+                                                        {etaCountdown}
+                                                    </strong>
+                                                </div>
+
+                                            </div>
+
                                             {/* Flight Date and Time */}
                                             <div className="route-point">
                                                 <span className="route-label">
                                                     FLIGHT DATE & TIME
                                                 </span>
 
+                                                <strong>{flightTime}</strong>
+
+                                                <span className="route-label">
+                                                    OpenSky historical timestamp (IST)
+                                                </span>
+                                            </div>
+
+                                            {/* Historical Track Information */}
+                                            <div className="route-point">
+                                                <span className="route-label">
+                                                    HISTORICAL TRACK
+                                                </span>
+
                                                 <strong>
-                                                    {flightTime}
+                                                    {historicalTrack.length > 0
+                                                        ? `${historicalTrack.length} recorded waypoints`
+                                                        : 'Track unavailable'}
                                                 </strong>
 
                                                 <span className="route-label">
-                                                    Indian Standard Time (IST)
+                                                    Source: OpenSky Network
                                                 </span>
                                             </div>
 

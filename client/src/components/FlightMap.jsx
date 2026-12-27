@@ -13,6 +13,10 @@ import {
 import L from 'leaflet';
 import { useEffect, useState } from 'react';
 
+// Default radar view
+const DEFAULT_CENTER = [20.5937, 78.9629];
+const DEFAULT_ZOOM = 5;
+
 // Track current map zoom
 function MapZoomTracker({ onZoomChange }) {
     const map = useMapEvents({
@@ -29,32 +33,73 @@ function MapZoomTracker({ onZoomChange }) {
 }
 
 // Control map movement
-function MapController({ selectedAircraft, flightRoute }) {
+function MapController({
+    selectedAircraft,
+    flightRoute,
+    historicalTrack
+}) {
     const map = useMap();
 
     useEffect(() => {
+        if (!selectedAircraft) {
+            map.flyTo(
+                DEFAULT_CENTER,
+                DEFAULT_ZOOM,
+                { duration: 1.5 }
+            );
+            return;
+        }
+
+        // Prefer actual recorded waypoints when available
+        if (historicalTrack?.length > 1) {
+            const bounds = L.latLngBounds(historicalTrack);
+
+            map.flyToBounds(bounds, {
+                padding: [60, 60],
+                maxZoom: 8,
+                duration: 1.5
+            });
+
+            return;
+        }
+
+        // Fall back to airport route
         if (flightRoute?.departure && flightRoute?.arrival) {
             const bounds = L.latLngBounds([
                 flightRoute.departure,
                 flightRoute.arrival
             ]);
 
-            map.fitBounds(bounds, {
+            map.flyToBounds(bounds, {
                 padding: [60, 60],
                 maxZoom: 7,
                 duration: 1.5
             });
-        } else if (selectedAircraft) {
+
+            return;
+        }
+
+        // Finally zoom to selected aircraft
+        const latitude = Number(selectedAircraft.latitude);
+        const longitude = Number(selectedAircraft.longitude);
+
+        if (
+            Number.isFinite(latitude) &&
+            Number.isFinite(longitude)
+        ) {
             map.flyTo(
-                [
-                    selectedAircraft.latitude,
-                    selectedAircraft.longitude
-                ],
+                [latitude, longitude],
                 8,
                 { duration: 1.5 }
             );
         }
-    }, [selectedAircraft, flightRoute, map]);
+
+    }, [
+        selectedAircraft,
+        flightRoute,
+        historicalTrack,
+        map
+    ]);
 
     return null;
 }
@@ -105,27 +150,97 @@ function FlightMap({
     aircraft,
     selectedAircraft,
     onSelectAircraft,
-    flightRoute
+    flightRoute,
+    historicalTrack = []
 }) {
     const [currentZoom, setCurrentZoom] = useState(5);
+
+    // Store recent live aircraft positions
+    const [aircraftTrails, setAircraftTrails] = useState({});
 
     const departureIcon = createAirportIcon('#22c55e');
     const arrivalIcon = createAirportIcon('#ef4444');
 
+    // Validate historical waypoints
+    const validHistoricalTrack = historicalTrack
+        .filter(point => {
+            const latitude = Number(point.latitude);
+            const longitude = Number(point.longitude);
+
+            return (
+                Number.isFinite(latitude) &&
+                Number.isFinite(longitude) &&
+                latitude >= -90 &&
+                latitude <= 90 &&
+                longitude >= -180 &&
+                longitude <= 180
+            );
+        })
+        .sort((a, b) => Number(a.time) - Number(b.time))
+        .map(point => [
+            Number(point.latitude),
+            Number(point.longitude)
+        ]);
+
     // Ignore aircraft with invalid coordinates
-    const validAircraft = aircraft.filter(plane =>
-        Number.isFinite(Number(plane.latitude)) &&
-        Number.isFinite(Number(plane.longitude)) &&
-        Number(plane.latitude) >= -90 &&
-        Number(plane.latitude) <= 90 &&
-        Number(plane.longitude) >= -180 &&
-        Number(plane.longitude) <= 180
-    );
+    const validAircraft = aircraft.filter(plane => {
+        const latitude = Number(plane.latitude);
+        const longitude = Number(plane.longitude);
+
+        return (
+            Number.isFinite(latitude) &&
+            Number.isFinite(longitude) &&
+            latitude >= -90 &&
+            latitude <= 90 &&
+            longitude >= -180 &&
+            longitude <= 180
+        );
+    });
+
+    // Record live aircraft positions whenever socket data updates
+    useEffect(() => {
+        setAircraftTrails(previousTrails => {
+            const updatedTrails = { ...previousTrails };
+
+            validAircraft.forEach(plane => {
+                const latitude = Number(plane.latitude);
+                const longitude = Number(plane.longitude);
+
+                const previousPositions =
+                    updatedTrails[plane.icao24] || [];
+
+                const lastPosition =
+                    previousPositions[previousPositions.length - 1];
+
+                // Avoid duplicate positions
+                if (
+                    lastPosition &&
+                    lastPosition[0] === latitude &&
+                    lastPosition[1] === longitude
+                ) {
+                    return;
+                }
+
+                // Keep latest 100 live positions
+                updatedTrails[plane.icao24] = [
+                    ...previousPositions,
+                    [latitude, longitude]
+                ].slice(-100);
+            });
+
+            return updatedTrails;
+        });
+    }, [aircraft]);
+
+    // Only display the selected aircraft's live trail
+    const selectedLiveTrail = selectedAircraft
+        ? aircraftTrails[selectedAircraft.icao24] || []
+        : [];
 
     return (
         <MapContainer
-            center={[20.5937, 78.9629]}
-            zoom={5}
+            center={DEFAULT_CENTER}
+            zoom={DEFAULT_ZOOM}
             minZoom={3}
             maxZoom={12}
             scrollWheelZoom={true}
@@ -139,6 +254,7 @@ function FlightMap({
             <MapController
                 selectedAircraft={selectedAircraft}
                 flightRoute={flightRoute}
+                historicalTrack={validHistoricalTrack}
             />
 
             <MapZoomTracker onZoomChange={setCurrentZoom} />
@@ -150,7 +266,7 @@ function FlightMap({
                 maxZoom={19}
             />
 
-            {/* Flight route */}
+            {/* Airport-to-airport reference route */}
             {flightRoute?.departure && flightRoute?.arrival && (
                 <>
                     <Polyline
@@ -160,8 +276,8 @@ function FlightMap({
                         ]}
                         pathOptions={{
                             color: '#38bdf8',
-                            weight: 3,
-                            opacity: 0.9,
+                            weight: 2,
+                            opacity: 0.5,
                             dashArray: '8, 10'
                         }}
                     />
@@ -190,7 +306,37 @@ function FlightMap({
                 </>
             )}
 
-            {/* Live aircraft */}
+            {/* Actual historical track from OpenSky */}
+            {selectedAircraft &&
+                validHistoricalTrack.length > 1 && (
+                    <Polyline
+                        positions={validHistoricalTrack}
+                        pathOptions={{
+                            color: '#38bdf8',
+                            weight: 4,
+                            opacity: 0.95,
+                            lineCap: 'round',
+                            lineJoin: 'round'
+                        }}
+                    />
+                )}
+
+            {/* Live aircraft trail collected by SkyTrace */}
+            {selectedAircraft &&
+                selectedLiveTrail.length > 1 && (
+                    <Polyline
+                        positions={selectedLiveTrail}
+                        pathOptions={{
+                            color: '#facc15',
+                            weight: 4,
+                            opacity: 0.95,
+                            lineCap: 'round',
+                            lineJoin: 'round'
+                        }}
+                    />
+                )}
+
+            {/* Live aircraft markers */}
             {validAircraft.map(plane => {
                 const isSelected =
                     selectedAircraft?.icao24 === plane.icao24;
@@ -211,7 +357,7 @@ function FlightMap({
                             click: () => onSelectAircraft(plane)
                         }}
                     >
-                        {/* Callsign labels appear when zoomed in */}
+                        {/* Callsign labels */}
                         {(currentZoom >= 6 || isSelected) && (
                             <Tooltip
                                 permanent
@@ -224,6 +370,7 @@ function FlightMap({
                             </Tooltip>
                         )}
 
+                        {/* Aircraft information popup */}
                         <Popup>
                             <strong>
                                 {plane.callsign?.trim() || 'Unknown Flight'}

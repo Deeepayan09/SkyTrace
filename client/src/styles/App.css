@@ -812,3 +812,28 @@ button {
     border-color: #facc15 !important;
     color: #ffffff !important;
 }
+
+/* Flight Timing Section */
+
+.flight-timing-section {
+    margin-top: 18px;
+    padding-top: 15px;
+    border-top: 1px solid #26364d;
+    gap: 8px;
+}
+
+.eta-container {
+    margin-top: 12px;
+    padding: 14px;
+    background: rgba(0, 191, 255, 0.08);
+    border: 1px solid rgba(0, 191, 255, 0.3);
+    border-radius: 8px;
+}
+
+.eta-value {
+    display: block;
+    margin-top: 6px;
+    color: #00bfff;
+    font-size: 20px;
+    font-weight: 700;
+}
