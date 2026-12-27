@@ -23,6 +23,7 @@ async function getAccessToken() {
         params.append('client_secret', process.env.OPENSKY_CLIENT_SECRET);
 
         const response = await axios.post(TOKEN_URL, params, {
+            timeout: 15000,
             headers: {
                 'Content-Type': 'application/x-www-form-urlencoded'
             }
@@ -124,7 +125,7 @@ async function getAircraftFlights(icao24) {
     }
 }
 
-// NEW: Fetch actual recorded aircraft trajectory
+// Fetch actual recorded aircraft trajectory
 async function getAircraftTrack(icao24, time = 0) {
     if (!/^[a-fA-F0-9]{6}$/.test(icao24)) {
         throw new Error('Invalid ICAO24 aircraft identifier');
