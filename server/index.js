@@ -53,6 +53,49 @@ app.use(cors(corsOptions));
 app.use(express.json());
 
 // ==========================================
+// TEMPORARY OUTBOUND NETWORK DIAGNOSTIC
+// ==========================================
+
+function testHttpsConnection(url) {
+    return new Promise((resolve) => {
+        const request = https.get(url, (response) => {
+            const statusCode = response.statusCode;
+
+            response.resume();
+
+            resolve({
+                reachable: true,
+                statusCode
+            });
+        });
+
+        request.setTimeout(15000, () => {
+            request.destroy(new Error('Connection timed out'));
+        });
+
+        request.on('error', (error) => {
+            resolve({
+                reachable: false,
+                error: error.code || error.message
+            });
+        });
+    });
+}
+
+app.get('/api/diagnostics/outbound', async (req, res) => {
+    const [google, openSky] = await Promise.all([
+        testHttpsConnection('https://www.google.com'),
+        testHttpsConnection('https://auth.opensky-network.org')
+    ]);
+
+    res.json({
+        diagnostic: 'Outbound HTTPS connectivity',
+        google,
+        openSky
+    });
+});
+
+// ==========================================
 // HEALTH CHECK
 // ==========================================
 
