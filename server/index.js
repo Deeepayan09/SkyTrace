@@ -85,7 +85,8 @@ app.get('/api/diagnostics/outbound', async (req, res) => {
     try {
         const [google, openSky] = await Promise.all([
             testHttpsConnection('https://www.google.com'),
-            testHttpsConnection('https://auth.opensky-network.org')
+            //testHttpsConnection('https://auth.opensky-network.org')
+            testHttpsConnection('https://opensky-network.org')
         ]);
 
         res.json({
