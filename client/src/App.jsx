@@ -5,6 +5,9 @@ import { useEffect, useState } from 'react';
 import socket from './socket';
 import airports from './data/airports';
 
+const API_BASE_URL =
+    import.meta.env.VITE_API_URL || 'http://localhost:5000';
+
 // Resolve airport information using the global airport database
 function getAirportDetails(airportInfo) {
     const unavailable = {
@@ -148,16 +151,32 @@ function App() {
 
     // Backend health check
     useEffect(() => {
-        fetch('http://localhost:5000/')
-            .then(response => response.json())
+        const controller = new AbortController();
+
+        fetch(`${API_BASE_URL}/`, {
+            signal: controller.signal
+        })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('Backend health check failed');
+                }
+                return response.json();
+            })
             .then(data => setServerStatus(data.status))
-            .catch(() => setServerStatus('Backend disconnected'));
+            .catch(error => {
+                if (error.name !== 'AbortError') {
+                    setServerStatus('Backend disconnected');
+                }
+            });
+
+        return () => controller.abort();
     }, []);
 
     // Socket.IO connection
     useEffect(() => {
         socket.on('connect', () => {
             console.log('Connected to SkyTrace:', socket.id);
+            setServerStatus('Connected');
         });
 
         socket.on('serverMessage', data => {
@@ -170,6 +189,7 @@ function App() {
 
         socket.on('disconnect', () => {
             console.log('Disconnected from SkyTrace');
+            setServerStatus('Backend disconnected');
         });
 
         return () => {
@@ -201,7 +221,7 @@ function App() {
                 const callsign = selectedAircraft.callsign?.trim() || '';
 
                 const url =
-                    `http://localhost:5000/api/flight-route/${icao24}` +
+                    `${API_BASE_URL}/api/flight-route/${icao24}` +
                     `?callsign=${encodeURIComponent(callsign)}`;
 
                 const response = await fetch(url, {
@@ -251,7 +271,7 @@ function App() {
 
             try {
                 const response = await fetch(
-                    `http://localhost:5000/api/opensky/track/${selectedAircraft.icao24}`,
+                    `${API_BASE_URL}/api/opensky/track/${selectedAircraft.icao24}`,
                     {
                         signal: controller.signal
                     }
@@ -269,20 +289,13 @@ function App() {
                     ? data.track.path
                     : [];
 
-                console.log(
-                    'SkyTrace historical track:',
-                    data.track
-                );
+                console.log('SkyTrace historical track:', data.track);
 
                 setHistoricalTrack(path);
 
             } catch (error) {
                 if (error.name !== 'AbortError') {
-                    console.error(
-                        'Historical track error:',
-                        error
-                    );
-
+                    console.error('Historical track error:', error);
                     setHistoricalTrack([]);
                 }
             }
@@ -627,36 +640,28 @@ function App() {
                                 <div className="flight-details-grid">
 
                                     <div>
-                                        <div className="detail-label">
-                                            ALTITUDE
-                                        </div>
+                                        <div className="detail-label">ALTITUDE</div>
                                         <div className="detail-value">
                                             {selectedAircraft.altitude?.toFixed(0) ?? 'N/A'} m
                                         </div>
                                     </div>
 
                                     <div>
-                                        <div className="detail-label">
-                                            VELOCITY
-                                        </div>
+                                        <div className="detail-label">VELOCITY</div>
                                         <div className="detail-value">
                                             {selectedAircraft.velocity?.toFixed(1) ?? 'N/A'} m/s
                                         </div>
                                     </div>
 
                                     <div>
-                                        <div className="detail-label">
-                                            HEADING
-                                        </div>
+                                        <div className="detail-label">HEADING</div>
                                         <div className="detail-value">
                                             {selectedAircraft.heading?.toFixed(1) ?? 'N/A'}°
                                         </div>
                                     </div>
 
                                     <div>
-                                        <div className="detail-label">
-                                            VERTICAL RATE
-                                        </div>
+                                        <div className="detail-label">VERTICAL RATE</div>
                                         <div className="detail-value">
                                             {selectedAircraft.verticalRate?.toFixed(1) ?? 'N/A'} m/s
                                         </div>
@@ -682,50 +687,27 @@ function App() {
                                     ) : (
                                         <div className="route-details">
 
-                                            {/* Airline and Flight Number */}
                                             <div className="route-point">
-                                                <span className="route-label">
-                                                    AIRLINE
-                                                </span>
-
-                                                <strong>
-                                                    {route?.airline || 'Unknown'}
-                                                </strong>
-
+                                                <span className="route-label">AIRLINE</span>
+                                                <strong>{route?.airline || 'Unknown'}</strong>
                                                 <span className="route-label">
                                                     FLIGHT NUMBER: {route?.flightNumber || 'Unknown'}
                                                 </span>
                                             </div>
 
-                                            {/* Aircraft Information */}
                                             <div className="route-point">
-                                                <span className="route-label">
-                                                    AIRCRAFT TYPE
-                                                </span>
-
+                                                <span className="route-label">AIRCRAFT TYPE</span>
                                                 <strong>{aircraftType}</strong>
-
-                                                <span className="route-label">
-                                                    REGISTRATION
-                                                </span>
-
+                                                <span className="route-label">REGISTRATION</span>
                                                 <strong>{aircraftRegistration}</strong>
                                             </div>
 
-                                            {/* Departure Airport */}
                                             <div className="route-point">
-                                                <span className="route-label">
-                                                    DEPARTURE
-                                                </span>
-
-                                                <strong>
-                                                    {departureAirport.name}
-                                                </strong>
-
+                                                <span className="route-label">DEPARTURE</span>
+                                                <strong>{departureAirport.name}</strong>
                                                 <span className="route-label">
                                                     {departureAirport.city} | {departureAirport.country}
                                                 </span>
-
                                                 <span className="route-label">
                                                     {departureAirport.code}
                                                 </span>
@@ -735,34 +717,20 @@ function App() {
                                                 <span>✈</span>
                                             </div>
 
-                                            {/* Arrival Airport */}
                                             <div className="route-point">
-                                                <span className="route-label">
-                                                    ARRIVAL
-                                                </span>
-
-                                                <strong>
-                                                    {arrivalAirport.name}
-                                                </strong>
-
+                                                <span className="route-label">ARRIVAL</span>
+                                                <strong>{arrivalAirport.name}</strong>
                                                 <span className="route-label">
                                                     {arrivalAirport.city} | {arrivalAirport.country}
                                                 </span>
-
                                                 <span className="route-label">
                                                     {arrivalAirport.code}
                                                 </span>
                                             </div>
 
-                                            {/* Flight Status */}
                                             <div className="route-point">
-                                                <span className="route-label">
-                                                    FLIGHT STATUS
-                                                </span>
-
-                                                <strong>
-                                                    {route?.status || 'Unknown'}
-                                                </strong>
+                                                <span className="route-label">FLIGHT STATUS</span>
+                                                <strong>{route?.status || 'Unknown'}</strong>
                                             </div>
 
                                             {/* Flight Timings */}
@@ -772,58 +740,29 @@ function App() {
                                                     FLIGHT TIMINGS
                                                 </div>
 
-                                                <span className="route-label">
-                                                    SCHEDULED DEPARTURE
-                                                </span>
+                                                <span className="route-label">SCHEDULED DEPARTURE</span>
+                                                <strong>{formatFlightTime(departureScheduled)}</strong>
 
-                                                <strong>
-                                                    {formatFlightTime(departureScheduled)}
-                                                </strong>
+                                                <span className="route-label">ACTUAL DEPARTURE</span>
+                                                <strong>{formatFlightTime(departureActual)}</strong>
 
-                                                <span className="route-label">
-                                                    ACTUAL DEPARTURE
-                                                </span>
+                                                <span className="route-label">SCHEDULED ARRIVAL</span>
+                                                <strong>{formatFlightTime(arrivalScheduled)}</strong>
 
-                                                <strong>
-                                                    {formatFlightTime(departureActual)}
-                                                </strong>
-
-                                                <span className="route-label">
-                                                    SCHEDULED ARRIVAL
-                                                </span>
-
-                                                <strong>
-                                                    {formatFlightTime(arrivalScheduled)}
-                                                </strong>
-
-                                                <span className="route-label">
-                                                    ESTIMATED ARRIVAL
-                                                </span>
-
-                                                <strong>
-                                                    {formatFlightTime(arrivalEstimated)}
-                                                </strong>
+                                                <span className="route-label">ESTIMATED ARRIVAL</span>
+                                                <strong>{formatFlightTime(arrivalEstimated)}</strong>
 
                                                 <div className="eta-container">
-                                                    <span className="route-label">
-                                                        TIME UNTIL ARRIVAL
-                                                    </span>
-
-                                                    <strong className="eta-value">
-                                                        {etaCountdown}
-                                                    </strong>
+                                                    <span className="route-label">TIME UNTIL ARRIVAL</span>
+                                                    <strong className="eta-value">{etaCountdown}</strong>
                                                 </div>
 
                                             </div>
 
                                             {/* Flight Date and Time */}
                                             <div className="route-point">
-                                                <span className="route-label">
-                                                    FLIGHT DATE & TIME
-                                                </span>
-
+                                                <span className="route-label">FLIGHT DATE & TIME</span>
                                                 <strong>{flightTime}</strong>
-
                                                 <span className="route-label">
                                                     OpenSky historical timestamp (IST)
                                                 </span>
@@ -831,16 +770,12 @@ function App() {
 
                                             {/* Historical Track Information */}
                                             <div className="route-point">
-                                                <span className="route-label">
-                                                    HISTORICAL TRACK
-                                                </span>
-
+                                                <span className="route-label">HISTORICAL TRACK</span>
                                                 <strong>
                                                     {historicalTrack.length > 0
                                                         ? `${historicalTrack.length} recorded waypoints`
                                                         : 'Track unavailable'}
                                                 </strong>
-
                                                 <span className="route-label">
                                                     Source: OpenSky Network
                                                 </span>
@@ -848,13 +783,8 @@ function App() {
 
                                             {/* Data Source */}
                                             <div className="route-point">
-                                                <span className="route-label">
-                                                    DATA SOURCE
-                                                </span>
-
-                                                <strong>
-                                                    {route?.source || 'Unknown'}
-                                                </strong>
+                                                <span className="route-label">DATA SOURCE</span>
+                                                <strong>{route?.source || 'Unknown'}</strong>
                                             </div>
 
                                         </div>
