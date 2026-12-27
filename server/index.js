@@ -2,6 +2,7 @@
 const express = require('express');
 const cors = require('cors');
 const http = require('http');
+const https = require('https');
 const { Server } = require('socket.io');
 
 require('dotenv').config();
@@ -33,7 +34,6 @@ const allowedOrigins = (
 
 const corsOptions = {
     origin: (origin, callback) => {
-        // Allow requests without an Origin header (e.g. health checks)
         if (!origin || allowedOrigins.includes(origin)) {
             return callback(null, true);
         }
@@ -44,7 +44,6 @@ const corsOptions = {
     credentials: false
 };
 
-// Socket.IO configuration
 const io = new Server(server, {
     cors: corsOptions
 });
@@ -83,16 +82,26 @@ function testHttpsConnection(url) {
 }
 
 app.get('/api/diagnostics/outbound', async (req, res) => {
-    const [google, openSky] = await Promise.all([
-        testHttpsConnection('https://www.google.com'),
-        testHttpsConnection('https://auth.opensky-network.org')
-    ]);
+    try {
+        const [google, openSky] = await Promise.all([
+            testHttpsConnection('https://www.google.com'),
+            testHttpsConnection('https://auth.opensky-network.org')
+        ]);
 
-    res.json({
-        diagnostic: 'Outbound HTTPS connectivity',
-        google,
-        openSky
-    });
+        res.json({
+            diagnostic: 'Outbound HTTPS connectivity',
+            google,
+            openSky
+        });
+
+    } catch (error) {
+        console.error('Outbound diagnostic failed:', error.message);
+
+        res.status(500).json({
+            success: false,
+            message: 'Outbound diagnostic failed'
+        });
+    }
 });
 
 // ==========================================
@@ -335,7 +344,6 @@ app.get('/api/flight-route/:icao24', async (req, res) => {
             );
         }
 
-        // Find latest historical record containing airport information
         const latestFlight = history
             .filter(flight =>
                 flight.estDepartureAirport ||
@@ -343,7 +351,6 @@ app.get('/api/flight-route/:icao24', async (req, res) => {
             )
             .sort((a, b) => b.lastSeen - a.lastSeen)[0];
 
-        // OpenSky departure information
         const openSkyDeparture = latestFlight?.estDepartureAirport
             ? {
                 airport: latestFlight.estDepartureAirport,
@@ -352,7 +359,6 @@ app.get('/api/flight-route/:icao24', async (req, res) => {
             }
             : null;
 
-        // OpenSky arrival information
         const openSkyArrival = latestFlight?.estArrivalAirport
             ? {
                 airport: latestFlight.estArrivalAirport,
@@ -361,7 +367,6 @@ app.get('/api/flight-route/:icao24', async (req, res) => {
             }
             : null;
 
-        // Prefer Aviationstack information
         const aviationDeparture = aviationRoute?.departure;
         const aviationArrival = aviationRoute?.arrival;
 
